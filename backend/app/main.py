@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import jobs, resumes
+from app.api import jobs, resumes, screening
 from app.core.config import settings
 from app.core.database import check_database, init_db
 
@@ -45,6 +45,7 @@ app.add_middleware(
 
 app.include_router(jobs.router)
 app.include_router(resumes.router)
+app.include_router(screening.router)
 
 
 # ---------------------------------------------------------------- consistent errors

@@ -1,0 +1,167 @@
+﻿
+from app.models import (
+    Candidate,
+    Job,
+    JdAnalysisStatus,
+    ParseStatus,
+    Resume,
+    ResumeParsedData,
+    ResultStatus,
+    ScreeningResult,
+    SessionStatus,
+)
+from app.schemas import MatchAnalysis
+from app.agents.matching_agent import MatchEvidence, SkillMatch
+
+
+def create_screening_job(db):
+    job = Job(
+        title="Python Developer",
+        raw_description="Looking for a Python backend developer.",
+        jd_analysis_status=JdAnalysisStatus.DONE.value,
+        structured_jd={
+            "job_title": "Python Developer",
+            "required_skills": ["Python"],
+            "preferred_skills": [],
+            "min_experience_years": None,
+            "education_requirement": None,
+            "education_level": None,
+            "responsibilities": [],
+        },
+    )
+    db.add(job)
+    db.flush()
+    return job.id
+
+
+def create_screening_resume(db, job_id):
+    candidate = Candidate(email="candidate@example.com")
+    db.add(candidate)
+    db.flush()
+
+    resume = Resume(
+        candidate_id=candidate.id,
+        job_id=job_id,
+        original_filename="candidate.pdf",
+        stored_filename="candidate_test.pdf",
+        file_type="pdf",
+        file_size_bytes=100,
+        file_hash="a" * 64,
+        parse_status=ParseStatus.PARSED.value,
+    )
+    db.add(resume)
+    db.flush()
+
+    db.add(
+        ResumeParsedData(
+            resume_id=resume.id,
+            raw_text="Python backend developer.",
+            structured_data={
+                "full_name": "Test Candidate",
+                "technical_skills": ["Python"],
+            },
+        )
+    )
+    db.commit()
+    return resume.id
+
+
+def fake_match_candidate(jd, parsed, llm=None):
+    return MatchEvidence(
+        required=[
+            SkillMatch(
+                skill="Python",
+                match_type="exact",
+                credit=1.0,
+                evidence="Python listed in technical skills",
+            )
+        ],
+        preferred=[],
+        analysis=MatchAnalysis(
+            skill_judgments=[],
+            relevant_experience_indices=[],
+            role_relevance=None,
+            education_field_relevant=None,
+            responsibility_judgments=[],
+            relevant_projects=[],
+            strengths=["Python experience"],
+            potential_gaps=[],
+        ),
+    )
+
+
+def test_screening_api_success(api_env, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.screening_service.match_candidate",
+        fake_match_candidate,
+    )
+
+    with api_env.SessionLocal() as db:
+        job_id = create_screening_job(db)
+        resume_id = create_screening_resume(db, job_id)
+
+    response = api_env.client.post(
+        "/api/screening/run",
+        data={"job_id": str(job_id)},
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()["data"]
+
+    assert response.json()["success"] is True
+    assert data["job_id"] == job_id
+    assert data["status"] == SessionStatus.AWAITING_HR_REVIEW.value
+    assert data["total"] == 1
+    assert data["processed"] == 1
+    assert data["failed"] == 0
+    assert data["skipped"] == 0
+
+    with api_env.SessionLocal() as db:
+        result = db.query(ScreeningResult).filter_by(
+            resume_id=resume_id
+        ).one()
+
+        assert result.status == ResultStatus.COMPLETED.value
+        assert result.rank == 1
+
+
+def test_screening_api_rejects_unknown_job(api_env):
+    response = api_env.client.post(
+        "/api/screening/run",
+        data={"job_id": "999999"},
+    )
+
+    assert response.status_code == 404
+    body = response.json()
+
+    assert body["success"] is False
+    assert body["data"] is None
+    assert body["error"]["code"] == "JOB_NOT_FOUND"
+
+def test_screening_api_rejects_unanalyzed_job(api_env):
+    with api_env.SessionLocal() as db:
+        job = Job(
+            title="Python Developer",
+            raw_description="Python developer required.",
+            jd_analysis_status=JdAnalysisStatus.PENDING.value,
+        )
+        db.add(job)
+        db.commit()
+        job_id = job.id
+
+    response = api_env.client.post(
+        "/api/screening/run",
+        data={"job_id": str(job_id)},
+    )
+
+    assert response.status_code == 409
+    body = response.json()
+
+    assert body["success"] is False
+    assert body["data"] is None
+    assert body["error"]["code"] == "SCREENING_NOT_READY"
+
+
+
+

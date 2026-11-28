@@ -17,8 +17,15 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 from app.models import Candidate, Job, ParseStatus, Resume
-from app.schemas import ApiResponse, Meta, ResumeListItem, UploadFileResult, UploadResponseData
-from app.services import resume_service
+from app.schemas import (
+    ApiResponse,
+    Meta,
+    ResumeListItem,
+    ResumeProcessingSummary,
+    UploadFileResult,
+    UploadResponseData,
+)
+from app.services import resume_processing_service, resume_service
 from app.utils import safe_display_filename
 
 logger = logging.getLogger(__name__)
@@ -97,7 +104,82 @@ def upload_resumes(
         )
     )
 
+@router.post("/process", response_model=ApiResponse[ResumeProcessingSummary])
+def process_job_resumes(
+    job_id: int = Form(...),
+    db: Session = Depends(get_db),
+):
+    """Process all eligible resumes for one job using AI."""
 
+    # 1. Verify job
+    if db.get(Job, job_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "code": "JOB_NOT_FOUND",
+                "message": f"Job {job_id} was not found.",
+            },
+        )
+
+    # 2. Get all resumes for this job
+    resumes = db.execute(
+        select(Resume.id)
+        .join(Candidate, Candidate.id == Resume.candidate_id)
+        .where(
+            Resume.job_id == job_id,
+            Candidate.is_deleted.is_(False),
+        )
+        .order_by(Resume.id)
+    ).scalars().all()
+
+    processed = 0
+    failed = 0
+    skipped = 0
+
+    # 3. Process each resume independently
+    for resume_id in resumes:
+        resume = db.get(Resume, resume_id)
+
+        if resume is None:
+            skipped += 1
+            continue
+
+        if resume.parse_status == ParseStatus.PARSED.value:
+            skipped += 1
+            continue
+
+        if resume.parse_status == ParseStatus.NEEDS_OCR.value:
+            skipped += 1
+            continue
+
+        if resume.parse_status not in {
+            ParseStatus.TEXT_EXTRACTED.value,
+            ParseStatus.FAILED.value,
+        }:
+            skipped += 1
+            continue
+
+        try:
+            resume_processing_service.process_resume(db, resume_id)
+            processed += 1
+
+        except Exception:
+            failed += 1
+            logger.warning(
+                "Resume processing failed for resume %s",
+                resume_id,
+            )
+
+    # 4. Return summary
+    return ApiResponse[ResumeProcessingSummary](
+        data=ResumeProcessingSummary(
+            job_id=job_id,
+            total=len(resumes),
+            processed=processed,
+            failed=failed,
+            skipped=skipped,
+        )
+    )
 @router.get("", response_model=ApiResponse[list[ResumeListItem]])
 def list_resumes(
     job_id: int | None = Query(None, ge=1),

@@ -6,6 +6,7 @@ Every endpoint answers in the same envelope (PROJECT_CONTEXT.md, Section 8):
 
 Later steps add more schemas to this same file.
 """
+import re
 from datetime import datetime
 from typing import Generic, Literal, TypeVar
 
@@ -140,7 +141,22 @@ class UploadResponseData(BaseModel):
     job_id: int
     summary: UploadSummary
     files: list[UploadFileResult]
+class ResumeProcessingSummary(BaseModel):
+    job_id: int
+    total: int
+    processed: int
+    failed: int
+    skipped: int
 
+
+class ScreeningRunSummary(BaseModel):
+    job_id: int
+    session_id: int
+    status: str
+    total: int
+    processed: int
+    failed: int
+    skipped: int
 
 class ResumeListItem(BaseModel):
     """
@@ -158,3 +174,206 @@ class ResumeListItem(BaseModel):
     parse_status: str
     parse_error: str | None         # only our own safe messages
     uploaded_at: datetime
+
+
+# ===================== Phase 2: LLM output schemas =====================
+
+def _clean_llm_list(values: list[str]) -> list[str]:
+    """Clean LLM lists without affecting the existing JobCreate helper."""
+    seen: set[str] = set()
+    result: list[str] = []
+
+    for value in values or []:
+        item = str(value).strip()
+
+        if item and item.lower() not in seen:
+            seen.add(item.lower())
+            result.append(item)
+
+    return result
+
+
+class StructuredJD(BaseModel):
+    """Structured information extracted from a Job Description."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    job_title: str | None = None
+    required_skills: list[str] = Field(default_factory=list)
+    preferred_skills: list[str] = Field(default_factory=list)
+    min_experience_years: float | None = Field(default=None, ge=0, le=60)
+    education_requirement: str | None = None
+    education_level: Literal[
+        "none", "diploma", "bachelor", "master", "phd"
+    ] | None = None
+    responsibilities: list[str] = Field(default_factory=list)
+
+    @field_validator(
+        "required_skills",
+        "preferred_skills",
+        "responsibilities",
+        mode="after",
+    )
+    @classmethod
+    def _tidy_lists(cls, value: list[str]) -> list[str]:
+        return _clean_llm_list(value)
+
+    @field_validator("job_title", "education_requirement", mode="after")
+    @classmethod
+    def _tidy_text(cls, value: str | None) -> str | None:
+        value = (value or "").strip()
+        return value or None
+    
+
+
+    # ===================== Phase 2 / Batch 2: ParsedResume and MatchAnalysis =====================
+import re
+
+
+def _normalize_level(value):
+    """Turn free text like 'Bachelor of Science' or 'MBA' into diploma/bachelor/master/phd, else None."""
+    if value is None:
+        return None
+    tokens = set(re.findall(r"[a-z]+", str(value).lower()))
+    if tokens & {"phd", "doctorate", "doctoral", "dphil"}:
+        return "phd"
+    if tokens & {"master", "masters", "msc", "ms", "mba", "mphil", "meng", "ma"}:
+        return "master"
+    if tokens & {"bachelor", "bachelors", "bsc", "bs", "ba", "be", "btech", "beng", "bba"}:
+        return "bachelor"
+    if tokens & {"diploma", "associate"}:
+        return "diploma"
+    return None
+
+
+def _none_to_empty(value):
+    return [] if value is None else value
+
+
+class EducationItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    degree: str | None = None
+    field: str | None = None
+    institution: str | None = None
+    level: Literal["diploma", "bachelor", "master", "phd"] | None = None
+
+    @field_validator("level", mode="before")
+    @classmethod
+    def _level(cls, value):
+        return _normalize_level(value)
+
+
+class ExperienceItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    title: str | None = None
+    company: str | None = None
+    start_date: str | None = None  # "YYYY-MM", "YYYY" or null
+    end_date: str | None = None
+    is_current: bool | None = None
+    description: list[str] = Field(default_factory=list)
+
+    @field_validator("start_date", "end_date", mode="before")
+    @classmethod
+    def _dates_as_text(cls, value):
+        return None if value is None else str(value)
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _description(cls, value):
+        if value is None:
+            return []
+        return [value] if isinstance(value, str) else value
+
+
+class ProjectItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    name: str | None = None
+    description: str | None = None
+    technologies: list[str] = Field(default_factory=list)
+
+    @field_validator("technologies", mode="before")
+    @classmethod
+    def _tech_none(cls, value):
+        return _none_to_empty(value)
+
+    @field_validator("technologies", mode="after")
+    @classmethod
+    def _tech_tidy(cls, value):
+       return _clean_llm_list(value)
+
+
+class ParsedResume(BaseModel):
+    """Structured resume. Unknown values are null or []. Nothing is guessed."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    full_name: str | None = None
+    summary: str | None = None
+    technical_skills: list[str] = Field(default_factory=list)
+    soft_skills: list[str] = Field(default_factory=list)
+    education: list[EducationItem] = Field(default_factory=list)
+    experience: list[ExperienceItem] = Field(default_factory=list)
+    years_of_experience: float | None = Field(default=None, ge=0, le=70)  # only if the text states it
+    certifications: list[str] = Field(default_factory=list)
+    projects: list[ProjectItem] = Field(default_factory=list)
+    technologies: list[str] = Field(default_factory=list)
+    achievements: list[str] = Field(default_factory=list)
+
+    @field_validator(
+        "technical_skills", "soft_skills", "education", "experience",
+        "certifications", "projects", "technologies", "achievements",
+        mode="before",
+    )
+    @classmethod
+    def _lists_none(cls, value):
+        return _none_to_empty(value)
+
+    @field_validator(
+        "technical_skills", "soft_skills", "certifications", "technologies", "achievements", mode="after"
+    )
+    @classmethod
+    def _lists_tidy(cls, value):
+       return _clean_llm_list(value)
+
+
+class SkillJudgment(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    skill: str
+    supported: bool = False
+    evidence: str | None = None
+
+
+class ResponsibilityJudgment(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    index: int
+    alignment: Literal["strong", "partial", "none"] = "none"
+    justification: str | None = None
+
+
+class MatchAnalysis(BaseModel):
+    """The ONE LLM call per candidate. It only ever sees de-identified data."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    skill_judgments: list[SkillJudgment] = Field(default_factory=list)
+    relevant_experience_indices: list[int] = Field(default_factory=list)
+    role_relevance: int | None = Field(default=None, ge=0, le=100)
+    education_field_relevant: bool | None = None
+    responsibility_judgments: list[ResponsibilityJudgment] = Field(default_factory=list)
+    relevant_projects: list[str] = Field(default_factory=list)
+    strengths: list[str] = Field(default_factory=list)
+    potential_gaps: list[str] = Field(default_factory=list)
+
+    @field_validator(
+        "skill_judgments", "relevant_experience_indices", "responsibility_judgments",
+        "relevant_projects", "strengths", "potential_gaps",
+        mode="before",
+    )
+    @classmethod
+    def _lists_none(cls, value):
+        return _none_to_empty(value)
