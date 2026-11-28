@@ -1,0 +1,30 @@
+Job Title: Python Developer
+Company: Example Company (sample data)
+
+About the role
+We are looking for a Python developer to build and maintain backend services
+and APIs for our internal HR tools.
+
+Required skills
+- Python
+- FastAPI
+- SQL
+- REST APIs
+
+Preferred skills
+- LangChain
+- LangGraph
+- Docker
+
+Minimum experience
+2 years of professional Python development experience.
+
+Education
+Bachelor's degree in Computer Science or a related field.
+
+Responsibilities
+- Design, build and maintain REST APIs using Python and FastAPI.
+- Write and optimise SQL queries and database schemas.
+- Write automated tests and clear technical documentation.
+- Work with the team to review code and ship features.
+- Integrate language-model based features into backend services.
