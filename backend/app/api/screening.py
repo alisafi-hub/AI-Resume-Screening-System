@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models import Job
 from app.schemas import ApiResponse, ScreeningRunSummary
-from app.services.screening_service import run_screening
+from app.services.screening_graph import run_screening_graph
 
 router = APIRouter(prefix="/api/screening", tags=["Screening"])
 
@@ -31,7 +31,7 @@ def start_screening(
         )
 
     try:
-        result = run_screening(db, job_id)
+       result = run_screening_graph(db, job_id)
 
     except ValueError as exc:
         raise HTTPException(
