@@ -7,7 +7,7 @@ Every endpoint answers in the same envelope (PROJECT_CONTEXT.md, Section 8):
 Later steps add more schemas to this same file.
 """
 from datetime import datetime
-from typing import Generic, TypeVar
+from typing import Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -117,4 +117,44 @@ class JobDetail(BaseModel):
     updated_at: datetime
 
 
-    
+
+# ---------------------------------------------------------------- resumes (Step 1.6)
+class UploadFileResult(BaseModel):
+    """What happened to ONE uploaded file."""
+
+    filename: str                                           # display name only, never a disk path
+    status: Literal["accepted", "duplicate", "rejected"]
+    resume_id: int | None = None
+    parse_status: str | None = None                         # text_extracted / needs_ocr
+    error_code: str | None = None
+    message: str | None = None
+
+
+class UploadSummary(BaseModel):
+    accepted: int
+    duplicate: int
+    rejected: int
+
+
+class UploadResponseData(BaseModel):
+    job_id: int
+    summary: UploadSummary
+    files: list[UploadFileResult]
+
+
+class ResumeListItem(BaseModel):
+    """
+    One row of the resume list. Deliberately limited (privacy):
+    no raw text, no storage name or path, no file hash, no email, no phone.
+    """
+
+    id: int
+    job_id: int
+    candidate_id: int
+    candidate_name: str | None      # stays null until the AI extraction in Phase 2
+    original_filename: str
+    file_type: str
+    file_size_bytes: int
+    parse_status: str
+    parse_error: str | None         # only our own safe messages
+    uploaded_at: datetime
