@@ -1,4 +1,4 @@
-"""
+﻿"""
 Pydantic schemas: the shapes of data going in and out of the API.
 
 Every endpoint answers in the same envelope (PROJECT_CONTEXT.md, Section 8):
@@ -157,6 +157,60 @@ class ScreeningRunSummary(BaseModel):
     processed: int
     failed: int
     skipped: int
+
+class CandidateScoreBreakdown(BaseModel):
+    required_skills_score: float
+    experience_score: float
+    education_score: float
+    responsibilities_score: float
+    preferred_skills_score: float
+    overall_score: float
+    flags: list[str] = Field(default_factory=list)
+
+
+class SkillMatchItem(BaseModel):
+    skill: str
+    match_type: str
+    credit: float
+    evidence: str
+
+class ScreeningResultItem(BaseModel):
+    result_id: int
+    candidate_id: int
+    candidate_name: str | None
+    resume_id: int
+    original_filename: str
+
+    rank: int | None
+    status: str
+    ai_recommendation: str | None
+
+    scores: CandidateScoreBreakdown | None
+
+    matched_skills: list[SkillMatchItem]
+    missing_required_skills: list[SkillMatchItem]
+    missing_preferred_skills: list[SkillMatchItem]
+
+    relevant_experience: list
+    relevant_projects: list
+    education_alignment: str | None
+
+    strengths: list[str]
+    potential_gaps: list[str]
+    explanation: str | None
+
+    hr_decision: str | None
+
+
+class ScreeningResultsData(BaseModel):
+    session_id: int
+    job_id: int
+    status: str
+    total_resumes: int
+    processed_count: int
+    failed_count: int
+    results: list[ScreeningResultItem]
+    
 
 class ResumeListItem(BaseModel):
     """

@@ -165,3 +165,64 @@ def test_screening_api_rejects_unanalyzed_job(api_env):
 
 
 
+
+def test_screening_results_api_success(api_env, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.screening_service.match_candidate",
+        fake_match_candidate,
+    )
+
+    with api_env.SessionLocal() as db:
+        job_id = create_screening_job(db)
+        create_screening_resume(db, job_id)
+
+    run_response = api_env.client.post(
+        "/api/screening/run",
+        data={"job_id": str(job_id)},
+    )
+
+    assert run_response.status_code == 200
+
+    session_id = run_response.json()["data"]["session_id"]
+
+    response = api_env.client.get(
+        f"/api/screening/{session_id}/results"
+    )
+
+    assert response.status_code == 200
+
+    body = response.json()
+    assert body["success"] is True
+
+    data = body["data"]
+
+    assert data["session_id"] == session_id
+    assert data["job_id"] == job_id
+    assert len(data["results"]) == 1
+
+    candidate = data["results"][0]
+
+    assert candidate["candidate_name"] == "Test Candidate"
+    assert candidate["rank"] == 1
+    assert candidate["status"] == ResultStatus.COMPLETED.value
+    assert candidate["scores"]["overall_score"] >= 0
+    assert candidate["hr_decision"] is None
+
+    # Private contact details and raw resume text must not be exposed.
+    assert "email" not in candidate
+    assert "phone" not in candidate
+    assert "raw_text" not in candidate
+
+
+def test_screening_results_api_rejects_unknown_session(api_env):
+    response = api_env.client.get(
+        "/api/screening/999999/results"
+    )
+
+    assert response.status_code == 404
+
+    body = response.json()
+
+    assert body["success"] is False
+    assert body["data"] is None
+    assert body["error"]["code"] == "SESSION_NOT_FOUND"
