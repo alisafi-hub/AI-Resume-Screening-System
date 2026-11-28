@@ -1,4 +1,4 @@
-﻿"""
+"""
 Pydantic schemas: the shapes of data going in and out of the API.
 
 Every endpoint answers in the same envelope (PROJECT_CONTEXT.md, Section 8):
@@ -431,3 +431,25 @@ class MatchAnalysis(BaseModel):
     @classmethod
     def _lists_none(cls, value):
         return _none_to_empty(value)
+
+
+class HRDecisionCreate(BaseModel):
+    decision: Literal[
+        "approved",
+        "rejected",
+        "needs_more_review",
+    ]
+    comment: str | None = Field(
+        default=None,
+        max_length=2000,
+    )
+
+
+class HRDecisionResponse(BaseModel):
+    decision_id: int
+    screening_result_id: int
+    decision: str
+    is_override: bool
+    comment: str | None
+    decided_by: str
+    decided_at: datetime

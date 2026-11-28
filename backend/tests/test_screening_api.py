@@ -1,4 +1,4 @@
-﻿
+
 from app.models import (
     Candidate,
     Job,
@@ -9,6 +9,8 @@ from app.models import (
     ResultStatus,
     ScreeningResult,
     SessionStatus,
+    HRDecision,
+    AIRecommendation,
 )
 from app.schemas import MatchAnalysis
 from app.agents.matching_agent import MatchEvidence, SkillMatch
@@ -226,3 +228,94 @@ def test_screening_results_api_rejects_unknown_session(api_env):
     assert body["success"] is False
     assert body["data"] is None
     assert body["error"]["code"] == "SESSION_NOT_FOUND"
+
+
+def test_hr_decision_api_success_and_history(api_env, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.screening_service.match_candidate",
+        fake_match_candidate,
+    )
+
+    with api_env.SessionLocal() as db:
+        job_id = create_screening_job(db)
+        create_screening_resume(db, job_id)
+
+    run_response = api_env.client.post(
+        "/api/screening/run",
+        data={"job_id": str(job_id)},
+    )
+
+    assert run_response.status_code == 200
+
+    session_id = run_response.json()["data"]["session_id"]
+
+    with api_env.SessionLocal() as db:
+        result = db.query(ScreeningResult).filter_by(
+            session_id=session_id
+        ).one()
+
+        # Set a known AI recommendation for predictable override testing.
+        result.ai_recommendation = AIRecommendation.RECOMMENDED.value
+        result_id = result.id
+        db.commit()
+
+    # HR agrees with the AI recommendation.
+    approval_response = api_env.client.post(
+        f"/api/screening/results/{result_id}/decision",
+        json={
+            "decision": "approved",
+            "comment": "Meets the job requirements.",
+        },
+    )
+
+    assert approval_response.status_code == 200
+
+    approval = approval_response.json()["data"]
+
+    assert approval["decision"] == "approved"
+    assert approval["is_override"] is False
+    assert approval["comment"] == "Meets the job requirements."
+
+    # HR changes the decision, overriding the AI recommendation.
+    rejection_response = api_env.client.post(
+        f"/api/screening/results/{result_id}/decision",
+        json={
+            "decision": "rejected",
+            "comment": "Not suitable after manual review.",
+        },
+    )
+
+    assert rejection_response.status_code == 200
+
+    rejection = rejection_response.json()["data"]
+
+    assert rejection["decision"] == "rejected"
+    assert rejection["is_override"] is True
+
+    # Both decisions must remain in the database.
+    with api_env.SessionLocal() as db:
+        decisions = (
+            db.query(HRDecision)
+            .filter_by(screening_result_id=result_id)
+            .order_by(HRDecision.id.asc())
+            .all()
+        )
+
+        assert len(decisions) == 2
+        assert decisions[0].decision == "approved"
+        assert decisions[1].decision == "rejected"
+
+
+def test_hr_decision_api_rejects_unknown_result(api_env):
+    response = api_env.client.post(
+        "/api/screening/results/999999/decision",
+        json={"decision": "approved"},
+    )
+
+    assert response.status_code == 404
+
+    body = response.json()
+
+    assert body["success"] is False
+    assert body["data"] is None
+    assert body["error"]["code"] == "SCREENING_RESULT_NOT_FOUND"

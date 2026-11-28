@@ -10,6 +10,10 @@ from app.models import (
     Job,
     ScreeningSession,
     ScreeningResult,
+    HRDecision,
+    HRDecisionType,
+    AIRecommendation,
+
 )
 from app.schemas import (
     ApiResponse,
@@ -17,6 +21,8 @@ from app.schemas import (
     ScreeningResultsData,
     ScreeningResultItem,
     CandidateScoreBreakdown,
+    HRDecisionCreate,
+    HRDecisionResponse,
 )
 from app.services.screening_graph import run_screening_graph
 
@@ -161,3 +167,77 @@ def get_screening_results(
     )
 
 
+@router.post(
+    "/results/{result_id}/decision",
+    response_model=ApiResponse[HRDecisionResponse],
+)
+def create_hr_decision(
+    result_id: int,
+    payload: HRDecisionCreate,
+    db: Session = Depends(get_db),
+):
+    """Save an HR decision for a screening result."""
+
+    result = (
+        db.query(ScreeningResult)
+        .join(Candidate, Candidate.id == ScreeningResult.candidate_id)
+        .filter(
+            ScreeningResult.id == result_id,
+            Candidate.is_deleted.is_(False),
+        )
+        .first()
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "code": "SCREENING_RESULT_NOT_FOUND",
+                "message": "Screening result was not found.",
+            },
+        )
+
+    if result.status != "completed":
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "RESULT_NOT_READY",
+                "message": "HR decisions require a completed screening result.",
+            },
+        )
+
+    expected_decisions = {
+        AIRecommendation.RECOMMENDED.value: HRDecisionType.APPROVED.value,
+        AIRecommendation.LOW_ALIGNMENT.value: HRDecisionType.REJECTED.value,
+        AIRecommendation.NEEDS_REVIEW.value: HRDecisionType.NEEDS_MORE_REVIEW.value,
+    }
+
+    expected_decision = expected_decisions.get(result.ai_recommendation)
+
+    is_override = (
+        expected_decision is not None
+        and payload.decision != expected_decision
+    )
+
+    decision = HRDecision(
+        screening_result_id=result.id,
+        decision=payload.decision,
+        is_override=is_override,
+        comment=payload.comment,
+    )
+
+    db.add(decision)
+    db.commit()
+    db.refresh(decision)
+
+    return ApiResponse[HRDecisionResponse](
+        data=HRDecisionResponse(
+            decision_id=decision.id,
+            screening_result_id=decision.screening_result_id,
+            decision=decision.decision,
+            is_override=decision.is_override,
+            comment=decision.comment,
+            decided_by=decision.decided_by,
+            decided_at=decision.decided_at,
+        )
+    )
