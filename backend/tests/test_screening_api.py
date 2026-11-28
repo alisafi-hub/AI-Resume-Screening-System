@@ -319,3 +319,94 @@ def test_hr_decision_api_rejects_unknown_result(api_env):
     assert body["success"] is False
     assert body["data"] is None
     assert body["error"]["code"] == "SCREENING_RESULT_NOT_FOUND"
+
+
+
+def test_screening_result_detail_api_success(api_env, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.screening_service.match_candidate",
+        fake_match_candidate,
+    )
+
+    with api_env.SessionLocal() as db:
+        job_id = create_screening_job(db)
+        resume_id = create_screening_resume(db, job_id)
+
+    run_response = api_env.client.post(
+        "/api/screening/run",
+        data={"job_id": str(job_id)},
+    )
+    assert run_response.status_code == 200
+
+    with api_env.SessionLocal() as db:
+        result = db.query(ScreeningResult).filter_by(
+            resume_id=resume_id
+        ).one()
+        result_id = result.id
+
+    response = api_env.client.get(
+        f"/api/screening/results/{result_id}"
+    )
+
+    assert response.status_code == 200
+
+    body = response.json()
+    assert body["success"] is True
+
+    data = body["data"]
+    assert data["result_id"] == result_id
+    assert data["candidate_name"] == "Test Candidate"
+    assert data["rank"] == 1
+    assert data["scores"]["overall_score"] >= 0
+
+    # Private information must not be exposed.
+    assert "email" not in data
+    assert "phone" not in data
+    assert "raw_text" not in data
+
+
+def test_screening_result_detail_api_rejects_unknown_result(api_env):
+    response = api_env.client.get(
+        "/api/screening/results/999999"
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "SCREENING_RESULT_NOT_FOUND"
+
+
+def test_screening_result_detail_api_hides_deleted_candidate(
+    api_env, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.services.screening_service.match_candidate",
+        fake_match_candidate,
+    )
+
+    with api_env.SessionLocal() as db:
+        job_id = create_screening_job(db)
+        resume_id = create_screening_resume(db, job_id)
+
+    run_response = api_env.client.post(
+        "/api/screening/run",
+        data={"job_id": str(job_id)},
+    )
+    assert run_response.status_code == 200
+
+    with api_env.SessionLocal() as db:
+        result = db.query(ScreeningResult).filter_by(
+            resume_id=resume_id
+        ).one()
+
+        result_id = result.id
+        result.candidate.is_deleted = True
+        db.commit()
+
+    response = api_env.client.get(
+        f"/api/screening/results/{result_id}"
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "SCREENING_RESULT_NOT_FOUND"
+
+
+    

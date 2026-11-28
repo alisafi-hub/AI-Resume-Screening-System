@@ -167,6 +167,90 @@ def get_screening_results(
     )
 
 
+
+@router.get(
+    "/results/{result_id}",
+    response_model=ApiResponse[ScreeningResultItem],
+)
+def get_screening_result_detail(
+    result_id: int,
+    db: Session = Depends(get_db),
+):
+    """Retrieve one screening result for HR review."""
+
+    result = (
+        db.query(ScreeningResult)
+        .join(Candidate, Candidate.id == ScreeningResult.candidate_id)
+        .filter(
+            ScreeningResult.id == result_id,
+            Candidate.is_deleted.is_(False),
+        )
+        .first()
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "code": "SCREENING_RESULT_NOT_FOUND",
+                "message": "Screening result was not found.",
+            },
+        )
+
+    structured_data = (
+        result.resume.parsed_data.structured_data
+        if result.resume.parsed_data
+        else {}
+    )
+
+    candidate_name = (
+        structured_data.get("full_name")
+        or result.candidate.full_name
+    )
+
+    score_data = None
+
+    if result.score:
+        score_data = CandidateScoreBreakdown(
+            required_skills_score=result.score.required_skills_score,
+            experience_score=result.score.experience_score,
+            education_score=result.score.education_score,
+            responsibilities_score=result.score.responsibilities_score,
+            preferred_skills_score=result.score.preferred_skills_score,
+            overall_score=result.score.overall_score,
+            flags=result.score.flags or [],
+        )
+
+    latest_decision = (
+        max(result.decisions, key=lambda item: item.decided_at)
+        if result.decisions
+        else None
+    )
+
+    item = ScreeningResultItem(
+        result_id=result.id,
+        candidate_id=result.candidate_id,
+        candidate_name=candidate_name,
+        resume_id=result.resume_id,
+        original_filename=result.resume.original_filename,
+        rank=result.rank,
+        status=result.status,
+        ai_recommendation=result.ai_recommendation,
+        scores=score_data,
+        matched_skills=result.matched_skills or [],
+        missing_required_skills=result.missing_required_skills or [],
+        missing_preferred_skills=result.missing_preferred_skills or [],
+        relevant_experience=result.relevant_experience or [],
+        relevant_projects=result.relevant_projects or [],
+        education_alignment=result.education_alignment,
+        strengths=result.strengths or [],
+        potential_gaps=result.potential_gaps or [],
+        explanation=result.explanation,
+        hr_decision=latest_decision.decision if latest_decision else None,
+    )
+
+    return ApiResponse[ScreeningResultItem](data=item)
+
 @router.post(
     "/results/{result_id}/decision",
     response_model=ApiResponse[HRDecisionResponse],
