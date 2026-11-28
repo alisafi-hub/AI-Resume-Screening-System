@@ -581,22 +581,32 @@ Hours are focused working time. The core (Phases 1–4 and 6) is about 21 hours.
 
 ---
 
+
 ## 19. PROGRESS TRACKER
 
 - [x] Phase 0: Architecture and plan (v2, 24-hour MVP)
-- [x] Phase 1: Backend foundation (1.1 … 1.8)
-- [ ] Phase 2: AI core
-- [ ] Phase 3: LangGraph + backend completion
+- [x] Phase 1: Backend foundation (1.1 – 1.8)
+- [x] Phase 2: AI core (Groq, JD analysis, resume parsing, matching, scoring and ranking)
+- [x] Phase 3: LangGraph + backend completion
+  - [x] 3.1 LangGraph screening orchestration
+  - [x] 3.2 Screening results API
+  - [x] 3.3 HR decision API with override tracking
+  - [x] 3.4 Dashboard statistics API
+  - [x] 3.5 Candidate soft delete API
+  - [x] 3.6 Individual screening result detail API
 - [ ] Phase 4: Frontend
 - [ ] Phase 5: SMTP email (if time permits)
 - [ ] Phase 6: Test, README, demo
 
-**Verified Groq model:** _(not yet; Step 2.1)_
-**Pinned versions:** Python 3.12.10, pypdf 7.2.0, python-docx 1.2.0, pytest 9.2.0, httpx 0.29.0 (backend/requirements.txt, 41 lines)
-**Start time (T+0):** _(write it here)_
-**Next step:** Phase 2, Step 2.1 (awaiting approval)
+**Verified Groq model:** Qwen model configured in the existing backend; verify the exact model ID against current configuration before documenting it.
 
----
+**Pinned versions:** Python 3.12.10, pypdf 7.2.0, python-docx 1.2.0, pytest 9.2.0, httpx 0.29.0 (backend/requirements.txt).
+
+**Next step:** Phase 4 — Frontend implementation.
+
+**Latest backend verification:** 150 tests passed.
+**Latest backend commit:** `3d1c486` — individual screening result detail API.
+
 
 ## 20. ASSUMED DECISIONS (change any that are wrong)
 
