@@ -453,3 +453,16 @@ class HRDecisionResponse(BaseModel):
     comment: str | None
     decided_by: str
     decided_at: datetime
+
+class DashboardStats(BaseModel):
+    """Summary statistics displayed on the HR dashboard."""
+
+    total_jobs: int
+    total_candidates: int
+    total_resumes: int
+    total_screening_sessions: int
+    approved_count: int
+    rejected_count: int
+    needs_more_review_count: int
+    pending_review_count: int
+    average_screening_score: float
