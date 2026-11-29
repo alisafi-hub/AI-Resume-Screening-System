@@ -14,3 +14,12 @@ uploads/
 storage/
 # Backup files
 *.backup
+
+*.db-shm
+*.db-wal
+README_OLD_BACKUP.md
+
+sample_data/resumes/daniel_brooks.pdf
+sample_data/resumes/omar_siddiqui.pdf
+sample_data/resumes/priya_nair.docx
+sample_data/resumes/sara_malik.docx
