@@ -3,6 +3,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+import app.agents.matching_agent as matching_agent
 
 from app.agents.matching_agent import (
     match_candidate,
@@ -141,5 +142,99 @@ def test_matching_agent_rejects_invalid_jd_type(sample_resume):
         )
 
 
+def test_embedding_unavailable_does_not_stop_matching(
+    sample_jd, sample_resume, monkeypatch
+):
+    monkeypatch.setattr(
+        matching_agent.embedding_service,
+        "similarity_matrix",
+        lambda first, second: None,
+    )
+
+    result = match_candidate(
+        sample_jd,
+        sample_resume,
+        llm=FakeLLM(),
+    )
+
+    assert "semantic_similarity_unavailable" in result.flags
+    assert result.required
+    assert result.analysis is not None
 
 
+def test_similarity_prioritizes_unresolved_skills(
+    sample_jd, sample_resume, monkeypatch
+):
+    reviewed_skills = []
+
+    class FakeRow(list):
+        def max(self):
+            return max(self)
+
+    monkeypatch.setattr(
+        matching_agent.embedding_service,
+        "similarity_matrix",
+        lambda first, second: [
+            FakeRow([0.0]),
+            FakeRow([0.1]),
+            FakeRow([0.9]),
+        ],
+    )
+
+    def fake_judge_match(jd, resume, skills, llm=None):
+        reviewed_skills.extend(skills)
+        return SimpleNamespace(
+            skill_judgments=[],
+            relevant_experience_indices=[],
+            responsibility_judgments=[],
+        )
+
+    monkeypatch.setattr(
+        matching_agent,
+        "judge_match",
+        fake_judge_match,
+    )
+
+    match_candidate(sample_jd, sample_resume)
+
+    assert reviewed_skills == ["PostgreSQL", "Docker"]
+
+
+def test_skills_over_review_limit_are_marked_for_review(monkeypatch):
+    skills = [f"SpecialSkill{i}" for i in range(22)]
+
+    jd = StructuredJD(
+        job_title="Test Developer",
+        required_skills=skills,
+    )
+
+    resume = ParsedResume()
+    reviewed_skills = []
+
+    def fake_judge_match(jd, resume, skills, llm=None):
+        reviewed_skills.extend(skills)
+
+        return SimpleNamespace(
+            skill_judgments=[],
+            relevant_experience_indices=[],
+            responsibility_judgments=[],
+        )
+
+    monkeypatch.setattr(
+        matching_agent,
+        "judge_match",
+        fake_judge_match,
+    )
+
+    result = match_candidate(jd, resume)
+
+    assert len(reviewed_skills) == 20
+
+    review_required = [
+        item for item in result.required
+        if item.match_type == "review_required"
+    ]
+
+    assert len(review_required) == 2
+    assert "skill_review_limit_reached" in result.flags
+    assert all(item.credit == 0.0 for item in review_required)
