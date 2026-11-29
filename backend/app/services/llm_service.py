@@ -1,4 +1,4 @@
-
+﻿
 """Shared Groq LLM service with structured Pydantic output validation."""
 
 import json
@@ -59,6 +59,7 @@ def get_llm():
             api_key=api_key,
             model=model,
             temperature=0,
+            max_tokens=3072,
             max_retries=0,
         )
     except Exception as exc:
@@ -225,10 +226,15 @@ def structured_call(
                 )
             )
 
-    logger.warning("LLM returned invalid structured output")
+    logger.warning("LLM returned invalid structured output for schema %s: %s", schema.__name__, str(last_output_error)[:1500])
     raise LLMOutputError(
         "The AI returned output that was not valid for the required schema."
     ) from last_output_error
+
+
+
+
+
 
 
 

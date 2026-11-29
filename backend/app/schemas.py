@@ -1,4 +1,4 @@
-"""
+﻿"""
 Pydantic schemas: the shapes of data going in and out of the API.
 
 Every endpoint answers in the same envelope (PROJECT_CONTEXT.md, Section 8):
@@ -233,12 +233,20 @@ class ResumeListItem(BaseModel):
 # ===================== Phase 2: LLM output schemas =====================
 
 def _clean_llm_list(values: list[str]) -> list[str]:
-    """Clean LLM lists without affecting the existing JobCreate helper."""
+    """Normalize and deduplicate LLM-generated list values."""
     seen: set[str] = set()
     result: list[str] = []
 
     for value in values or []:
-        item = str(value).strip()
+        if isinstance(value, dict):
+            parts = [
+                str(value[key]).strip()
+                for key in ("name", "title", "certificate", "certification", "issuer", "status")
+                if value.get(key)
+            ]
+            item = " — ".join(parts)
+        else:
+            item = str(value).strip()
 
         if item and item.lower() not in seen:
             seen.add(item.lower())
@@ -481,4 +489,5 @@ class RecentScreeningActivityItem(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+
 

@@ -44,7 +44,13 @@ Rules:
 - Separate technical skills from soft skills.
 - Extract education with degree, field, institution, and normalized level.
 - Education level must be diploma, bachelor, master, or phd when supported; otherwise null.
-- Extract work experience with job title, company, dates, current status, and short descriptions.
+- Extract EVERY employment entry from PROFESSIONAL EXPERIENCE, WORK EXPERIENCE, EMPLOYMENT HISTORY, and INTERNSHIP sections.
+- Do not skip any employment entry.
+- For each job, extract title, company, start_date, end_date, is_current, and descriptions.
+- Normalize dates to YYYY-MM when month and year are available (Jul 2025 = 2025-07). If only a year is available, use YYYY; otherwise use null.
+- Treat internships and trainee positions as work experience when listed under employment or internship history.
+- Keep every employment entry as a separate object in the experience list.
+- Do not put projects, coursework, or training courses in experience unless explicitly presented as employment.
 - Use years_of_experience only when explicitly stated. Do not calculate or guess it.
 - Extract projects, their descriptions, and technologies.
 - Extract certifications, achievements, and technologies when stated.
@@ -80,14 +86,20 @@ IMPORTANT RULES:
 6. Identify relevant experience using the experience item's index.
    Return only valid indices from the provided resume data.
 7. Evaluate EVERY job responsibility against the resume evidence:
-   - Return exactly one responsibility_judgment for each responsibility.
-   - Use its original zero-based index from the job description.
-   - strong: clear and direct alignment.
-   - partial: some relevant or transferable evidence.
-   - none: no meaningful supporting evidence.
-   - If evidence is missing, use none. Never omit a responsibility.
+   - Return responsibility_judgments as a list of OBJECTS, never a list of strings.
+   - Each object MUST contain:
+     - index: original zero-based responsibility index (integer).
+     - alignment: exactly "strong", "partial", or "none".
+     - justification: short evidence-based explanation.
+   - Return exactly one object for each responsibility.
+   - Example:
+     "responsibility_judgments": [
+       {"index": 0, "alignment": "strong", "justification": "Direct evidence found."},
+       {"index": 1, "alignment": "partial", "justification": "Some related experience."},
+       {"index": 2, "alignment": "none", "justification": "No supporting evidence."}
+     ]
+   - Never return values like ["strong", "partial", "none"].
    - Never return an index that does not exist.
-
 8. Assess education relevance:
    - Use only the candidate's stated education and the job's education requirement.
    - education_field_relevant=true when the stated field is relevant.

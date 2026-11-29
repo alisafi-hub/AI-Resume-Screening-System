@@ -624,6 +624,17 @@ def match_candidate(
         llm=llm,
     )
 
+    logger.info(
+        "Match diagnostics: responsibilities=%d, judgments=%d, "
+        "strong=%d, partial=%d, none=%d, strengths=%d, gaps=%d",
+        len(jd.responsibilities),
+        len(analysis.responsibility_judgments),
+        sum(x.alignment == "strong" for x in analysis.responsibility_judgments),
+        sum(x.alignment == "partial" for x in analysis.responsibility_judgments),
+        sum(x.alignment == "none" for x in analysis.responsibility_judgments),
+        len(getattr(analysis, 'strengths', [])),
+        len(getattr(analysis, 'potential_gaps', [])),
+    )
     # Normalize returned skill names for reliable lookup.
     judgments = {
         normalize_skill(j.skill): j
