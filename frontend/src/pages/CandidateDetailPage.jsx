@@ -7,7 +7,7 @@ import {
 } from '../services/api'
 
 function formatScore(value) {
-  return typeof value === 'number' ? `${value.toFixed(1)}%` : '—'
+  return typeof value === 'number' ? `${value.toFixed(1)}%` : '\u2014'
 }
 
 function Section({ title, children }) {
@@ -63,7 +63,7 @@ function SkillList({ title, skills, emptyMessage }) {
                 <span className="text-xs text-slate-500">
                   {item.match_type || 'Skill'}
                   {typeof item.credit === 'number'
-                    ? ` · ${formatScore(item.credit)}`
+                    ? ` \u00b7 ${formatScore(item.credit * 100)}`
                     : ''}
                 </span>
               </div>

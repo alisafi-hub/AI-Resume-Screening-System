@@ -75,6 +75,7 @@ def test_process_resume_saves_structured_data(api_env):
         result = process_resume(db, resume_id, llm=FakeLLM())
 
         resume = db.get(Resume, resume_id)
+        candidate = db.get(Candidate, resume.candidate_id)
         parsed = db.query(ResumeParsedData).filter_by(
             resume_id=resume_id
         ).first()
@@ -82,6 +83,7 @@ def test_process_resume_saves_structured_data(api_env):
         assert resume.parse_status == ParseStatus.PARSED.value
         assert resume.parse_error is None
         assert parsed.structured_data["full_name"] == "Ali"
+        assert candidate.full_name == "Ali"
         assert parsed.structured_data["technical_skills"] == [
             "Python", "FastAPI"
         ]

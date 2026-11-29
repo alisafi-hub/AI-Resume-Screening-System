@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.agents.resume_agent import parse_resume
 from app.core.config import settings
-from app.models import ParseStatus, Resume, ResumeParsedData
+from app.models import Candidate, ParseStatus, Resume, ResumeParsedData
 
 logger = logging.getLogger(__name__)
 
@@ -80,15 +80,13 @@ def process_resume(db: Session, resume_id: int, llm=None):
 
     parsed_data.structured_data = result.model_dump(mode="json")
     parsed_data.llm_model_used = settings.llm_model
+    # Save extracted candidate name without overwriting an existing name.
+    candidate = db.get(Candidate, resume.candidate_id)
+    if result.full_name and candidate and not candidate.full_name:
+        candidate.full_name = result.full_name
     resume.parse_status = ParseStatus.PARSED.value
     resume.parse_error = None
 
     db.commit()
 
     return parsed_data.structured_data
-
-
-
-
-
-
