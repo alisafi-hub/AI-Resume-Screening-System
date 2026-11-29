@@ -1,4 +1,4 @@
-
+﻿
 """Transparent candidate scoring for resume screening."""
 
 from app.agents.matching_agent import MatchEvidence
@@ -133,11 +133,22 @@ def calculate_scores(
             for name in weights_used
         )
 
-    flags = []
+    applicable_dimensions = {
+        "required_skills": bool(jd.required_skills),
+        "experience": minimum_years is not None and minimum_years > 0,
+        "education": bool(
+            jd.education_requirement
+            or (jd.education_level and jd.education_level != "none")
+        ),
+        "responsibilities": bool(jd.responsibilities),
+        "preferred_skills": bool(jd.preferred_skills),
+    }
 
-    for name, score in component_scores.items():
-        if score is None:
-            flags.append(f"{name}_not_assessed")
+    flags = [
+        f"{name}_not_assessed"
+        for name, is_applicable in applicable_dimensions.items()
+        if is_applicable and component_scores[name] is None
+    ]
 
     return {
         "required_skills_score": component_scores["required_skills"] or 0.0,
@@ -149,6 +160,7 @@ def calculate_scores(
         "weights_used": weights_used,
         "flags": flags,
     }
+
 
 
 

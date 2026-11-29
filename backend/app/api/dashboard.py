@@ -1,4 +1,4 @@
-
+﻿
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -15,7 +15,11 @@ from app.models import (
     ScreeningSession,
     ResultStatus,
 )
-from app.schemas import ApiResponse, DashboardStats
+from app.schemas import (
+    ApiResponse,
+    DashboardStats,
+    RecentScreeningActivityItem,
+)
 
 router = APIRouter(prefix="/api/dashboard", tags=["Dashboard"])
 
@@ -147,4 +151,43 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
             pending_review_count=pending_review_count,
             average_screening_score=round(average_score or 0.0, 2),
         )
+    )
+
+
+
+@router.get(
+    "/recent-activity",
+    response_model=ApiResponse[list[RecentScreeningActivityItem]],
+)
+def get_recent_screening_activity(db: Session = Depends(get_db)):
+    """Return the 5 most recent screening sessions."""
+
+    statement = (
+        select(
+            ScreeningSession.id.label("session_id"),
+            ScreeningSession.job_id,
+            Job.title.label("job_title"),
+            ScreeningSession.status,
+            ScreeningSession.total_resumes,
+            ScreeningSession.processed_count,
+            ScreeningSession.failed_count,
+            ScreeningSession.created_at,
+            ScreeningSession.started_at,
+            ScreeningSession.finished_at,
+        )
+        .join(Job, Job.id == ScreeningSession.job_id)
+        .order_by(ScreeningSession.created_at.desc())
+        .limit(5)
+    )
+
+    rows = db.execute(statement).mappings().all()
+
+    activity = [
+        RecentScreeningActivityItem(**row)
+        for row in rows
+    ]
+
+    return ApiResponse(
+        success=True,
+        data=activity,
     )

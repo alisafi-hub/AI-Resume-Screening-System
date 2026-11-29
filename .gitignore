@@ -12,3 +12,5 @@ dist/
 build/
 uploads/
 storage/
+# Backup files
+*.backup

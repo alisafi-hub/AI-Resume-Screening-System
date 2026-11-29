@@ -1,4 +1,4 @@
-
+﻿
 import pytest
 
 from app.agents.matching_agent import MatchEvidence, SkillMatch
@@ -99,8 +99,8 @@ def test_unavailable_dimensions_are_excluded():
 
     assert result["overall_score"] == 0.0
     assert result["weights_used"] == {}
-    assert "experience_not_assessed" in result["flags"]
-    assert "education_not_assessed" in result["flags"]
+    assert result["flags"] == []
+
 
 
 def test_overall_score_uses_available_weights():
@@ -132,3 +132,25 @@ def test_overall_score_uses_available_weights():
 
 
 
+
+
+
+def test_applicable_but_unavailable_dimensions_are_flagged():
+    jd = StructuredJD(
+        min_experience_years=2,
+        education_level="bachelor",
+        education_requirement="Bachelor's degree",
+    )
+
+    resume = ParsedResume()
+
+    evidence = MatchEvidence(
+        required=[],
+        preferred=[],
+        analysis=MatchAnalysis(),
+    )
+
+    result = calculate_scores(jd, resume, evidence)
+
+    assert "experience_not_assessed" in result["flags"]
+    assert "education_not_assessed" in result["flags"]

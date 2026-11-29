@@ -1,4 +1,4 @@
-"""
+﻿"""
 Jobs endpoints (Step 1.5). No AI yet: the JD analysis is added in Phase 2,
 so new jobs are saved with jd_analysis_status = "pending".
 
@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models import JdAnalysisStatus, Job
 from app.schemas import ApiResponse, JobCreate, JobDetail, JobListItem, Meta
+from app.services.jd_service import analyze_job
 
 router = APIRouter(prefix="/api/jobs", tags=["Jobs"])
 
@@ -65,5 +66,37 @@ def get_job(job_id: int, db: Session = Depends(get_db)):
         )
     return ApiResponse[JobDetail](data=JobDetail.model_validate(job))
 
+@router.post(
+    "/{job_id}/analyze",
+    response_model=ApiResponse[JobDetail],
+)
+def analyze_job_description(
+    job_id: int,
+    db: Session = Depends(get_db),
+):
+    """Analyze and save the structured job description."""
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "code": "JOB_NOT_FOUND",
+                "message": f"Job {job_id} was not found.",
+            },
+        )
 
+    outcome = analyze_job(db, job_id)
+    if not outcome.ok:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "code": "JD_ANALYSIS_FAILED",
+                "message": outcome.message,
+            },
+        )
+
+    db.refresh(job)
+    return ApiResponse[JobDetail](
+        data=JobDetail.model_validate(job)
+    )
 

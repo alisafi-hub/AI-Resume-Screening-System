@@ -1,4 +1,4 @@
-"""
+﻿"""
 Pydantic schemas: the shapes of data going in and out of the API.
 
 Every endpoint answers in the same envelope (PROJECT_CONTEXT.md, Section 8):
@@ -172,7 +172,7 @@ class SkillMatchItem(BaseModel):
     skill: str
     match_type: str
     credit: float
-    evidence: str
+    evidence: str | None = None
 
 class ScreeningResultItem(BaseModel):
     result_id: int
@@ -466,3 +466,19 @@ class DashboardStats(BaseModel):
     needs_more_review_count: int
     pending_review_count: int
     average_screening_score: float
+
+
+class RecentScreeningActivityItem(BaseModel):
+    """One recent screening session displayed on the HR dashboard."""
+
+    session_id: int
+    job_id: int
+    job_title: str
+    status: str
+    total_resumes: int
+    processed_count: int
+    failed_count: int
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+

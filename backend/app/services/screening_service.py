@@ -35,9 +35,15 @@ RECOMMENDED_THRESHOLD = 75.0
 REVIEW_THRESHOLD = 50.0
 
 
-def _recommendation(score: float, weights_used: dict) -> str:
+def _recommendation(
+    score: float,
+    weights_used: dict,
+    flags: list[str],
+) -> str:
     """Generate a preliminary recommendation, never an HR decision."""
-    if not weights_used:
+    if not weights_used or any(
+        flag.endswith("_not_assessed") for flag in flags
+    ):
         return AIRecommendation.NEEDS_REVIEW.value
 
     if score >= RECOMMENDED_THRESHOLD:
@@ -134,6 +140,7 @@ def _save_candidate_result(
     result.ai_recommendation = _recommendation(
         scores["overall_score"],
         scores["weights_used"],
+        scores["flags"],
     )
 
     db.add(
@@ -306,4 +313,5 @@ def run_screening(db: Session, job_id: int, llm=None) -> dict:
         "failed": failed,
         "skipped": skipped,
     }
+
 
