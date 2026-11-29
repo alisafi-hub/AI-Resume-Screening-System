@@ -1,4 +1,4 @@
-﻿"""
+"""
 Pydantic schemas: the shapes of data going in and out of the API.
 
 Every endpoint answers in the same envelope (PROJECT_CONTEXT.md, Section 8):
@@ -160,9 +160,9 @@ class ScreeningRunSummary(BaseModel):
 
 class CandidateScoreBreakdown(BaseModel):
     required_skills_score: float
-    experience_score: float
-    education_score: float
-    responsibilities_score: float
+    experience_score: float | None = None
+    education_score: float | None = None
+    responsibilities_score: float | None = None
     preferred_skills_score: float
     overall_score: float
     flags: list[str] = Field(default_factory=list)

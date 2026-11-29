@@ -152,14 +152,15 @@ def calculate_scores(
 
     return {
         "required_skills_score": component_scores["required_skills"] or 0.0,
-        "experience_score": component_scores["experience"] or 0.0,
-        "education_score": component_scores["education"] or 0.0,
-        "responsibilities_score": component_scores["responsibilities"] or 0.0,
+        "experience_score": component_scores["experience"],
+        "education_score": component_scores["education"],
+        "responsibilities_score": component_scores["responsibilities"],
         "preferred_skills_score": component_scores["preferred_skills"] or 0.0,
         "overall_score": round(overall_score, 2),
         "weights_used": weights_used,
         "flags": flags,
     }
+
 
 
 

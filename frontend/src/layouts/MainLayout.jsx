@@ -69,6 +69,13 @@ export default function MainLayout() {
         <main className="p-4 md:p-8">
           <Outlet />
         </main>
+
+        <footer className="border-t border-slate-200 bg-white px-6 py-4">
+          <p className="mx-auto max-w-7xl text-xs leading-5 text-slate-500">
+            Score estimates alignment with job requirements. It is not a prediction
+            of job performance. Final decisions are made by HR.
+          </p>
+        </footer>
       </div>
 
     </div>

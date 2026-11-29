@@ -154,3 +154,24 @@ def test_applicable_but_unavailable_dimensions_are_flagged():
 
     assert "experience_not_assessed" in result["flags"]
     assert "education_not_assessed" in result["flags"]
+
+def test_unassessed_dimensions_return_none():
+    jd = StructuredJD(
+        min_experience_years=2,
+        education_level="bachelor",
+        education_requirement="Bachelor's degree",
+    )
+
+    resume = ParsedResume()
+
+    evidence = MatchEvidence(
+        required=[],
+        preferred=[],
+        analysis=MatchAnalysis(),
+    )
+
+    result = calculate_scores(jd, resume, evidence)
+
+    assert result["experience_score"] is None
+    assert result["education_score"] is None
+    assert result["responsibilities_score"] is None

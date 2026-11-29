@@ -20,7 +20,7 @@ function splitLines(value) {
 }
 
 function formatDate(value) {
-  if (!value) return 'â€”'
+  if (!value) return '\u2014'
   return new Date(value).toLocaleDateString()
 }
 

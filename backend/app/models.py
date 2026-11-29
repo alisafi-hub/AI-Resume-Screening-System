@@ -228,9 +228,9 @@ class CandidateScore(TimestampMixin, Base):
         ForeignKey("screening_results.id", ondelete="CASCADE"), unique=True
     )
     required_skills_score: Mapped[float] = mapped_column(Float, default=0.0)
-    experience_score: Mapped[float] = mapped_column(Float, default=0.0)
-    education_score: Mapped[float] = mapped_column(Float, default=0.0)
-    responsibilities_score: Mapped[float] = mapped_column(Float, default=0.0)
+    experience_score: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
+    education_score: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
+    responsibilities_score: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
     preferred_skills_score: Mapped[float] = mapped_column(Float, default=0.0)
     overall_score: Mapped[float] = mapped_column(Float, default=0.0, index=True)
     weights_used: Mapped[dict | None] = mapped_column(JSON, nullable=True)
