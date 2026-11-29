@@ -79,12 +79,20 @@ IMPORTANT RULES:
    - Include a short evidence-based explanation.
 6. Identify relevant experience using the experience item's index.
    Return only valid indices from the provided resume data.
-7. Evaluate each job responsibility against the resume evidence:
+7. Evaluate EVERY job responsibility against the resume evidence:
+   - Return exactly one responsibility_judgment for each responsibility.
+   - Use its original zero-based index from the job description.
    - strong: clear and direct alignment.
    - partial: some relevant or transferable evidence.
    - none: no meaningful supporting evidence.
-8. Assess education relevance only from the available education
-   information and the job's stated requirements.
+   - If evidence is missing, use none. Never omit a responsibility.
+   - Never return an index that does not exist.
+
+8. Assess education relevance:
+   - Use only the candidate's stated education and the job's education requirement.
+   - education_field_relevant=true when the stated field is relevant.
+   - education_field_relevant=false when the stated field is clearly unrelated.
+   - Return null when education information is missing or relevance cannot be established.
 9. Identify relevant projects using their actual names.
 10. Keep strengths and potential gaps concise and factual.
 11. Do not infer age, gender, religion, ethnicity, nationality,
